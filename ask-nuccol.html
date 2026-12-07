@@ -209,12 +209,13 @@
       that's just this page's copy of the site nav. No other page's nav has been
       touched, so nothing changes on the live site until this file is added
       there and the link is copied across.
-   2. The form posts to formsubmit.co, the same free service contact.html
-      already uses — no new backend needed. It's currently pointed at
-      enquiries@nuccol.co.uk (already a "live" formsubmit address) so it will
-      actually work today; swap ASK_NUCCOL_EMAIL below to a dedicated address
-      once you have one (formsubmit needs one confirmation click the first
-      time a new address is used).
+   2. SUPERSEDED (7 Dec 2026): the form no longer posts to formsubmit.co. It
+      now writes to the website_enquiries table in our own Supabase project,
+      and a database trigger emails enquiries@nuccol.co.uk via Resend. See
+      sql/website_enquiries_setup.sql and sql/website_enquiries_notify.sql.
+      Both must be run in Supabase before this page is deployed. To route
+      Ask NucCol somewhere other than enquiries@, edit the
+      public.enquiry_recipient() function rather than this page.
    3. The "Recently Answered" list below is placeholder/example content, not
       real submissions. Making it dynamic (pulling real published answers)
       needs one small addition to nuccol-cms.js and a way for staff to
@@ -285,9 +286,7 @@
   <div class="ask-layout">
     <div class="ask-form-wrap">
       <h3>Ask Your Question</h3>
-      <form action="https://formsubmit.co/ajax/enquiries@nuccol.co.uk" method="POST" id="ask-form">
-        <input type="hidden" name="_subject" value="New Ask NucCol question">
-        <input type="hidden" name="_captcha" value="false">
+      <form id="ask-form">
         <div class="form-row">
           <div class="form-group"><label for="first_name">First Name *</label><input id="first_name" type="text" name="first_name" placeholder="John" required></div>
           <div class="form-group"><label for="last_name">Last Name *</label><input id="last_name" type="text" name="last_name" placeholder="Smith" required></div>
@@ -393,9 +392,54 @@
   </div>
   <div class="footer-bottom">
     <span>© 2026 NucCol – Nuclear Collaboration Ltd. All rights reserved.</span>
-    <div style="display:flex;gap:24px"><a href="#">Privacy Policy</a><a href="#">Terms of Use</a></div>
+    <div style="display:flex;gap:24px"><a href="/privacy-policy.html">Privacy Policy</a><a href="#">Terms of Use</a></div>
   </div>
 </footer>
+
+<script>
+/* ── NucCol enquiry intake ───────────────────────────────────────────────────
+   Posts straight to our own Supabase project. This replaces formsubmit.co,
+   a free third-party service that previously received every enquirer's name,
+   email, company and message before forwarding it on, and appended its own
+   adverts to the mail we got.
+
+   The key below is the publishable anon key. Row level security lets it INSERT
+   an enquiry and nothing else — it cannot read one back. See
+   sql/website_enquiries_setup.sql.                                           */
+const NUCCOL_INTAKE = {
+  url:     "https://qkyvmtouwrzrcyagkheo.supabase.co",
+  table:   "website_enquiries",
+  key:     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFreXZtdG91d3J6cmN5YWdraGVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUzODQzNjMsImV4cCI6MjA5MDk2MDM2M30.gKEgkVA-VjOnS_084W79kpzOdZhFQkhFp63MAe_FTd4",
+  form:    "ask-nuccol",
+  version: "2026-12-07"
+};
+
+async function nuccolSend(form, map) {
+  const payload = {};
+  for (const [k, v] of new FormData(form).entries()) {
+    if (!k.startsWith("_") && String(v).trim() !== "") payload[k] = v;   /* drop blanks and control fields */
+  }
+  const row = Object.assign({
+    form:         NUCCOL_INTAKE.form,
+    form_version: NUCCOL_INTAKE.version,
+    source_url:   location.href.slice(0, 500),
+    payload:      payload
+  }, map(payload));
+
+  const res = await fetch(NUCCOL_INTAKE.url + "/rest/v1/" + NUCCOL_INTAKE.table, {
+    method: "POST",
+    headers: {
+      "Content-Type":  "application/json",
+      "apikey":        NUCCOL_INTAKE.key,
+      "Authorization": "Bearer " + NUCCOL_INTAKE.key,
+      /* the key can insert but not read, so do not ask for the row back */
+      "Prefer":        "return=minimal"
+    },
+    body: JSON.stringify(row)
+  });
+  if (!res.ok) throw new Error(res.status + " " + (await res.text()).slice(0, 300));
+}
+</script>
 
 <script>
   const form = document.getElementById('ask-form');
@@ -407,12 +451,15 @@
     btn.textContent = 'Sending…';
     status.style.display = 'none';
     try {
-      const res = await fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        headers: { 'Accept': 'application/json' }
-      });
-      if (res.ok) {
+      await nuccolSend(form, p => ({
+        contact_name:    [p.first_name, p.last_name].filter(Boolean).join(' '),
+        contact_email:   p.email,
+        company:         p.company  || null,
+        subject:         p.question ? p.question.slice(0, 300) : null,
+        message:         p.question || null,
+        publish_consent: p.publish_consent === 'private' ? false : true
+      }));
+      {
         status.textContent = '✓ Question sent — we\'ll email your answer within 5 working days.';
         status.style.background = '#edf7f0';
         status.style.color = '#1a6640';
@@ -420,8 +467,6 @@
         status.style.display = 'block';
         form.reset();
         btn.textContent = 'Question Sent';
-      } else {
-        throw new Error();
       }
     } catch {
       status.textContent = 'Something went wrong. Please email enquiries@nuccol.co.uk directly.';
@@ -448,6 +493,24 @@
   m.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', close); });
   document.addEventListener('click', function(e){ if(m.classList.contains('open') && !m.contains(e.target) && !t.contains(e.target)) close(); });
   window.addEventListener('resize', function(){ if(window.innerWidth>1024) close(); });
+})();
+</script>
+<!-- NucCol web analytics — Cloudflare Web Analytics (cookieless, no consent banner).
+     Loads ONLY if the visitor has not opted out at /privacy-policy.html#analytics
+     Legal basis: PECR Sch. A1 para 5 statistical-purposes exception (in force 5 Feb 2026).
+     That exception requires the opt-out below to keep working — do not remove it. -->
+<script>
+(function () {
+  var CF_BEACON_TOKEN = 'acd1591213e94be39a3bc336ad204bf0';
+  if (CF_BEACON_TOKEN.indexOf('REPLACE_WITH') === 0) return;      /* not configured yet */
+  try {
+    if (localStorage.getItem('nuccol_analytics_optout') === '1') return;
+  } catch (e) { return; }                                          /* storage blocked -> treat as opted out */
+  var s = document.createElement('script');
+  s.defer = true;
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', '{"token": "' + CF_BEACON_TOKEN + '"}');
+  document.head.appendChild(s);
 })();
 </script>
 </body>

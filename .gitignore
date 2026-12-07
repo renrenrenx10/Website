@@ -47,3 +47,8 @@ frankie/kb/*
 # the live version sits at the repo root.
 Claude outputs/
 manufacturing-uk-pages/
+
+# Local copies carrying real credentials — e.g. website_enquiries_notify.local.sql
+# holds the live Resend API key pasted into the vault block. The tracked .sql
+# keeps only the placeholder; the key must never reach git history (2026-12-07).
+*.local.sql

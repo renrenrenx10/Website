@@ -305,6 +305,7 @@
             <button type="submit" class="btn-primary">Send Enquiry</button>
           </div>
         </form>
+        <div id="form-error" style="display:none;padding:12px 16px;border-radius:4px;margin-bottom:16px;font-size:0.88rem;font-weight:500;background:#fef2f2;color:#991b1b;border:1px solid #fca5a5;"></div>
         <div id="form-success">
           <p><strong>Thank you — we've received your details.</strong><br>We'll be in touch when a suitable opportunity arises.</p>
         </div>
@@ -345,15 +346,79 @@
   </div>
   <div class="footer-bottom">
     <span>© 2026 NucCol – Nuclear Collaboration Ltd. All rights reserved.</span>
-    <div style="display:flex;gap:24px"><a href="#">Privacy Policy</a><a href="#">Terms of Use</a></div>
+    <div style="display:flex;gap:24px"><a href="/privacy-policy.html">Privacy Policy</a><a href="#">Terms of Use</a></div>
   </div>
 </footer>
 
 <script>
-function handleSubmit(e) {
+/* ── NucCol enquiry intake ───────────────────────────────────────────────────
+   This form previously went NOWHERE: the old handleSubmit hid the form and
+   showed the thank-you message without sending anything, so every enquiry
+   submitted here was lost. It now posts to our own Supabase project, and the
+   thank-you only appears once the enquiry has actually been stored.
+
+   The key below is the publishable anon key. Row level security lets it INSERT
+   an enquiry and nothing else — it cannot read one back. See
+   sql/website_enquiries_setup.sql.                                           */
+const NUCCOL_INTAKE = {
+  url:     "https://qkyvmtouwrzrcyagkheo.supabase.co",
+  table:   "website_enquiries",
+  key:     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFreXZtdG91d3J6cmN5YWdraGVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUzODQzNjMsImV4cCI6MjA5MDk2MDM2M30.gKEgkVA-VjOnS_084W79kpzOdZhFQkhFp63MAe_FTd4",
+  form:    "work-with-us",
+  version: "2026-12-07"
+};
+
+async function handleSubmit(e) {
   e.preventDefault();
-  document.getElementById('interest-form').style.display = 'none';
-  document.getElementById('form-success').style.display = 'block';
+  const form    = document.getElementById('interest-form');
+  const success = document.getElementById('form-success');
+  const error   = document.getElementById('form-error');
+  const btn     = form.querySelector('button[type="submit"]');
+
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  error.style.display = 'none';
+
+  const payload = {};
+  for (const [k, v] of new FormData(form).entries()) {
+    if (!k.startsWith("_") && String(v).trim() !== "") payload[k] = v;
+  }
+
+  try {
+    const res = await fetch(NUCCOL_INTAKE.url + "/rest/v1/" + NUCCOL_INTAKE.table, {
+      method: "POST",
+      headers: {
+        "Content-Type":  "application/json",
+        "apikey":        NUCCOL_INTAKE.key,
+        "Authorization": "Bearer " + NUCCOL_INTAKE.key,
+        /* the key can insert but not read, so do not ask for the row back */
+        "Prefer":        "return=minimal"
+      },
+      body: JSON.stringify({
+        form:          NUCCOL_INTAKE.form,
+        form_version:  NUCCOL_INTAKE.version,
+        source_url:    location.href.slice(0, 500),
+        contact_name:  payload.name,
+        contact_email: payload.email,
+        phone:         payload.phone || null,
+        subject:       [payload.interest_type, payload.area].filter(Boolean).join(' — ') || null,
+        message:       payload.message || null,
+        payload:       payload
+      })
+    });
+    if (!res.ok) throw new Error(res.status + " " + (await res.text()).slice(0, 300));
+    form.style.display = 'none';
+    success.style.display = 'block';
+  } catch (err) {
+    /* Nothing is hidden and nothing is cleared, so the enquirer can retry or
+       use the email link without retyping anything. */
+    error.innerHTML = 'Sorry — we could not send that. Please try again, or email ' +
+      '<a href="mailto:enquiries@nuccol.co.uk?subject=Work With Us" style="color:#991b1b;text-decoration:underline">' +
+      'enquiries@nuccol.co.uk</a> directly.';
+    error.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'Send Enquiry';
+  }
 }
 </script>
 
@@ -371,6 +436,24 @@ function handleSubmit(e) {
   m.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', close); });
   document.addEventListener('click', function(e){ if(m.classList.contains('open') && !m.contains(e.target) && !t.contains(e.target)) close(); });
   window.addEventListener('resize', function(){ if(window.innerWidth>1024) close(); });
+})();
+</script>
+<!-- NucCol web analytics — Cloudflare Web Analytics (cookieless, no consent banner).
+     Loads ONLY if the visitor has not opted out at /privacy-policy.html#analytics
+     Legal basis: PECR Sch. A1 para 5 statistical-purposes exception (in force 5 Feb 2026).
+     That exception requires the opt-out below to keep working — do not remove it. -->
+<script>
+(function () {
+  var CF_BEACON_TOKEN = 'acd1591213e94be39a3bc336ad204bf0';
+  if (CF_BEACON_TOKEN.indexOf('REPLACE_WITH') === 0) return;      /* not configured yet */
+  try {
+    if (localStorage.getItem('nuccol_analytics_optout') === '1') return;
+  } catch (e) { return; }                                          /* storage blocked -> treat as opted out */
+  var s = document.createElement('script');
+  s.defer = true;
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', '{"token": "' + CF_BEACON_TOKEN + '"}');
+  document.head.appendChild(s);
 })();
 </script>
 </body>

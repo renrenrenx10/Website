@@ -296,7 +296,7 @@
   </div>
   <div class="footer-bottom">
     <span>© 2026 NucCol – Nuclear Collaboration Ltd. All rights reserved.</span>
-    <div style="display:flex;gap:24px"><a href="#">Privacy Policy</a><a href="#">Terms of Use</a></div>
+    <div style="display:flex;gap:24px"><a href="/privacy-policy.html">Privacy Policy</a><a href="#">Terms of Use</a></div>
   </div>
 </footer>
 
@@ -322,6 +322,24 @@ function handleNotify(e) {
   m.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', close); });
   document.addEventListener('click', function(e){ if(m.classList.contains('open') && !m.contains(e.target) && !t.contains(e.target)) close(); });
   window.addEventListener('resize', function(){ if(window.innerWidth>1024) close(); });
+})();
+</script>
+<!-- NucCol web analytics — Cloudflare Web Analytics (cookieless, no consent banner).
+     Loads ONLY if the visitor has not opted out at /privacy-policy.html#analytics
+     Legal basis: PECR Sch. A1 para 5 statistical-purposes exception (in force 5 Feb 2026).
+     That exception requires the opt-out below to keep working — do not remove it. -->
+<script>
+(function () {
+  var CF_BEACON_TOKEN = 'acd1591213e94be39a3bc336ad204bf0';
+  if (CF_BEACON_TOKEN.indexOf('REPLACE_WITH') === 0) return;      /* not configured yet */
+  try {
+    if (localStorage.getItem('nuccol_analytics_optout') === '1') return;
+  } catch (e) { return; }                                          /* storage blocked -> treat as opted out */
+  var s = document.createElement('script');
+  s.defer = true;
+  s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  s.setAttribute('data-cf-beacon', '{"token": "' + CF_BEACON_TOKEN + '"}');
+  document.head.appendChild(s);
 })();
 </script>
 </body>
