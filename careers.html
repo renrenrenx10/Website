@@ -390,13 +390,13 @@
      That exception requires the opt-out below to keep working — do not remove it. -->
 <script>
 (function () {
-  var CF_BEACON_TOKEN = 'acd1591213e94be39a3bc336ad204bf0';
+  var CF_BEACON_TOKEN = 'dae355f52c8648e9b8a7c5ef1ffdc94c';
   if (CF_BEACON_TOKEN.indexOf('REPLACE_WITH') === 0) return;      /* not configured yet */
   try {
     if (localStorage.getItem('nuccol_analytics_optout') === '1') return;
   } catch (e) { return; }                                          /* storage blocked -> treat as opted out */
   var s = document.createElement('script');
-  s.defer = true;
+  s.type = 'module';                       /* matches the snippet Cloudflare issues */
   s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
   s.setAttribute('data-cf-beacon', '{"token": "' + CF_BEACON_TOKEN + '"}');
   document.head.appendChild(s);

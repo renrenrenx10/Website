@@ -52,3 +52,8 @@ manufacturing-uk-pages/
 # holds the live Resend API key pasted into the vault block. The tracked .sql
 # keeps only the placeholder; the key must never reach git history (2026-12-07).
 *.local.sql
+
+# Compliance records — supplier DPAs kept for our own files. Not website
+# content: this repo is a deploy target, so anything committed here is served
+# publicly (added 2026-12-07).
+DPA's/
